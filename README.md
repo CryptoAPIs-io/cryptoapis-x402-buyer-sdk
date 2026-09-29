@@ -285,9 +285,13 @@ the right requirement.
   put the challenge in the message body
 - the buyer `/authorize` response body (`src/authorizeClient.js`) — our own service's JSON API, not
   the merchant x402 wire
+- the MCP tool result's receipt (`src/mcp.js` `readSettlement`: `_meta["x402/payment-response"]`)
+  and the A2A task's receipts (`src/a2a.js` `readReceipts`: `status.message.metadata`) — same
+  reason as their challenge reads: those transports have no HTTP headers of their own, so their
+  specs put the receipt in the message body too
 
-The **receipt** is never read from a body — only `PAYMENT-RESPONSE` / `X-PAYMENT-RESPONSE`. The
-paid response body is the resource itself, returned untouched.
+Over HTTP the receipt is read only from `PAYMENT-RESPONSE` / `X-PAYMENT-RESPONSE` headers, never
+the body. The paid response body is the resource itself, returned untouched.
 
 ### Solana — paying a merchant who has never held the token
 
