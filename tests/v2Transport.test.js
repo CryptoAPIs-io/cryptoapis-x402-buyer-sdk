@@ -14,6 +14,9 @@ import { createX402Fetch } from '../src/x402Fetch.js';
 import {
     decodePaymentRequired, readChallenge
 } from '../src/paymentPayload.js';
+import {
+    b64, unb64, resp
+} from './helpers/merchantDouble.js';
 
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const reqs = {
@@ -31,34 +34,6 @@ const challenge = {
     accepts: [reqs],
     error: 'payment required',
 };
-
-/** Base64-encode an object as a header value. */
-function b64(obj) {
-    return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
-}
-
-/** Decode a base64 header value. */
-function unb64(v) {
-    return JSON.parse(Buffer.from(v, 'base64').toString('utf8'));
-}
-
-/** A Response-like double with real headers. */
-function resp({ status = 200, body = {}, headers = {}, json = true } = {}) {
-    const h = new Map(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
-    return {
-        status,
-        ok: status >= 200 && status < 300,
-        headers: { get: (k) => h.get(String(k).toLowerCase()) ?? null },
-        clone() { return this; },
-        async json() {
-            if (!json) {
-                throw new Error('not json');
-            }
-            return body;
-        },
-        async text() { return JSON.stringify(body); },
-    };
-}
 
 const authorizeResponse = {
     scheme: 'eip712',
