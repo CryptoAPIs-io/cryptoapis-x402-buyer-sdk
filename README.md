@@ -274,6 +274,21 @@ The `PaymentPayload` carries the chosen requirement as `accepted` (Required, v2 
 keeps top-level `scheme`/`network`, so a merchant matching on either shape pairs the payment with
 the right requirement.
 
+**Body dependencies** — every place the SDK reads a protocol field from a response body, and why:
+
+- the 402 body's `accepts` (`src/x402Fetch.js` → `readChallenge` in `src/paymentPayload.js`) — the
+  **v1 fallback only**, read when `PAYMENT-REQUIRED` is absent, undecodable, or offers nothing;
+  justified by v1 merchants (body challenge + `X-PAYMENT`) the SDK still pays
+- the MCP tool result's challenge (`src/mcp.js` `parseToolChallenge`: `structuredContent`, then
+  `content[0].text`) and the A2A task's challenge (`src/a2a.js` `parseTaskChallenge`:
+  `status.message.metadata`) — those transports have no HTTP headers of their own, so their specs
+  put the challenge in the message body
+- the buyer `/authorize` response body (`src/authorizeClient.js`) — our own service's JSON API, not
+  the merchant x402 wire
+
+The **receipt** is never read from a body — only `PAYMENT-RESPONSE` / `X-PAYMENT-RESPONSE`. The
+paid response body is the resource itself, returned untouched.
+
 ### Solana — paying a merchant who has never held the token
 
 On Solana a recipient needs an **associated token account (ATA)** for the mint before it can
