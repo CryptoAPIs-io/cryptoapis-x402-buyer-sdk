@@ -12,6 +12,33 @@
 
 import { createX402Fetch } from './x402Fetch.js';
 
+/**
+ * Decode the settlement receipt from a response: `PAYMENT-RESPONSE` (v2) first,
+ * `X-PAYMENT-RESPONSE` (v1) as the fallback. A malformed value yields null rather than
+ * throwing — a merchant's broken header must not turn a paid fetch into an exception.
+ * (Mirrors decodePaymentRequired in paymentPayload.js, kept local: this story's src diff
+ * is confined to this file.)
+ *
+ * @param {Object} res the fetch Response
+ * @return {(Object|null)} the decoded SettlementResponse, or null when absent/malformed
+ */
+function readSettlement(res) {
+    for (const name of ['payment-response', 'x-payment-response']) {
+        const v = res.headers?.get?.(name);
+        if (typeof v === 'string' && v.length > 0) {
+            try {
+                const decoded = JSON.parse(Buffer.from(v, 'base64').toString('utf8'));
+                if (typeof decoded === 'object' && decoded !== null) {
+                    return decoded;
+                }
+            } catch {
+                // fall through to the next header / null
+            }
+        }
+    }
+    return null;
+}
+
 /** The tool's JSON Schema (portable — LangChain/AI-SDK/OpenAI all accept this shape). */
 const X402_PAY_PARAMETERS = {
     type: 'object',
@@ -60,16 +87,12 @@ function createPayTool(config) {
             ...(body != null ? { body } : {})
         };
         const res = await fetch402(url, init);
-        // v2 merchants return the receipt on PAYMENT-RESPONSE, v1 on X-PAYMENT-RESPONSE.
-        const settlementHeader = res.headers?.get?.('payment-response') ??
-            res.headers?.get?.('x-payment-response');
+        const settlement = readSettlement(res);
         return {
             status: res.status,
-            paid: Boolean(settlementHeader),
+            paid: settlement !== null && settlement.success !== false,
             body: await res.text(),
-            ...(settlementHeader
-                ? { settlement: JSON.parse(Buffer.from(settlementHeader, 'base64').toString('utf8')) }
-                : {}),
+            ...(settlement !== null ? { settlement: settlement } : {}),
         };
     }
 

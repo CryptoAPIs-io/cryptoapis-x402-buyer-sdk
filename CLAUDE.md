@@ -9,15 +9,17 @@ holds NO keys and signs NOTHING** — the caller passes a `signer`; signing happ
 `createX402Fetch({ apiKey, walletId, signer, allowedNetworks?, baseUrl?, fetchImpl? })` → an
 `x402Fetch(url, init)`:
 1. `fetch` the request. If the status isn't **402**, return it untouched.
-2. Parse the 402 body's `accepts` (PaymentRequirements list); pick one (respecting `allowedNetworks`).
-   None acceptable → return the 402 unchanged.
+2. Decode the challenge from the **`PAYMENT-REQUIRED`** header (`readChallenge`), falling back to the
+   402 body's `accepts` for v1 merchants; pick one (respecting `allowedNetworks`). None acceptable →
+   return the 402 unchanged.
 3. POST it to the buyer **`/authorize`** (`authorizeClient.js`) → `{ scheme, signing }`.
 4. **Sign locally** via `signer` (per-scheme dispatch in `signToPayload`). All 6 artifact schemes wired:
    `eip712`→`signTypedData`, `svm-transaction`→`signSvm`, `tron-transaction`→`signTron`,
    `utxo-transaction`→`signUtxo`, `kaspa-transaction`→`signKaspa`, `xrp-transaction`→`signXrp`. A scheme
    whose signer method is absent throws (`signer.X is required`); an unknown scheme → `unsupported_scheme`.
-5. Build the x402 `PaymentPayload` (`paymentPayload.js`), base64 into the **`X-PAYMENT`** header, and
-   **retry the original request once**.
+5. Build the x402 `PaymentPayload` (`paymentPayload.js`), base64 into BOTH the **`PAYMENT-SIGNATURE`**
+   (v2) and **`X-PAYMENT`** (v1) request headers (same value), and **retry the original request once**.
+   The receipt comes back on `PAYMENT-RESPONSE`, falling back to `X-PAYMENT-RESPONSE`.
 
 **CRITICAL — the two meanings of "scheme":** the buyer `/authorize` returns an ARTIFACT scheme
 (`eip712`/`svm-transaction`/…) that tells the client HOW to sign. The WIRE `paymentPayload.scheme` is
@@ -27,7 +29,7 @@ requirements↔payload are paired by **network**, never scheme.
 
 ## Modules (`src/`)
 - `authorizeClient.js` — `createAuthorizeClient({apiKey, baseUrl, fetchImpl})` → `authorize({paymentRequirements, walletId})`. Buyer service at `ai.cryptoapis.io/x402/buyer/*`, `x-api-key` (X402_BUYER). Sends `resource` (the URL actually fetched; MCP/A2A: the challenge's ResourceInfo) — x402 v2 has no resource in PaymentRequirements, and the service's `allowedDomains` check needs it. Non-2xx throws (transport/auth); a policy refusal is a **200 `{authorized:false, reason}`** and also throws (`code:'authorize_refused'`, `.reason`) — never fall through to signing.
-- `paymentPayload.js` — `parse402` (accepts list), `buildEip712Payload` (the `{x402Version, scheme, network, payload:{signature, authorization}}` wire shape), `encodePaymentHeader` (base64).
+- `paymentPayload.js` — `parse402` (accepts list), `readChallenge`/`decodePaymentRequired` (header-first challenge with the v1 body fallback), `buildEip712Payload` (the `{x402Version, scheme, network, payload:{signature, authorization}}` wire shape), `encodePaymentHeader` (base64).
 - `x402Fetch.js` — the orchestrator + `selectRequirements` (allowlist-aware pick).
 - `index.js` — barrel.
 
@@ -53,7 +55,7 @@ npm run lint      # eslint (@common; tests relax jsdoc/object-shorthand)
 Tests live under `tests/`, never colocated.
 
 ## Status
-Code-only (built + unit-tested, 28 tests (incl. agent adapters) + a full-envelope real-signer E2E; not published). **All 6
+Code-only (built + unit-tested, 80 tests (incl. agent adapters) + a full-envelope real-signer E2E; not published). **All 6
 artifact schemes wired** (EVM/SVM/Tron/UTXO/Kaspa/XRP); EVM is verified end-to-end (SDK → mcp-signer →
 `parseEnvelope` accepts + `eip3009.verifyAuthorization` recovers the buyer). Non-EVM schemes are wired +
 unit-tested but await their signer implementations being exercised live. Agent adapters shipped: `/agent` (neutral), `/ai-sdk`, `/langchain`, `/function-calling` (OpenAI/Anthropic/Gemini); the MCP surface is `@cryptoapis-io/mcp-x402-pay`.
