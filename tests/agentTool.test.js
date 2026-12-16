@@ -222,6 +222,39 @@ test('createPayTool.execute: insufficient_crypto_balance message is the service 
             fee_usd: '0.05'
         });
         /* eslint-enable camelcase */
+        assert.ok(err.cause instanceof Error);
+        assert.equal(err.cause.message, INSUFFICIENT_CRYPTO_BALANCE_REFUSAL.message);
+        assert.equal(err.cause.code, 'authorize_refused');
+        return true;
+    });
+    assert.equal(signed, false);
+});
+
+test('createPayTool.execute: a non-refusal /authorize error rejects unchanged, never signs', async () => {
+    let signed = false;
+    const fetchImpl = async (url) => (String(url).endsWith('/authorize')
+        ? resp({
+            status: 500,
+            body: 'internal error'
+        })
+        : resp({
+            status: 402,
+            body: {
+                x402Version: 2,
+                accepts: [reqs]
+            }
+        }));
+    const t = createPayTool({
+        apiKey: 'K',
+        walletId: 'w1',
+        signer: { signTypedData: async () => { signed = true; return '0xsig'; } },
+        fetchImpl
+    });
+
+    await assert.rejects(t.execute({ url: 'https://api/premium' }), (err) => {
+        assert.equal(err.message, 'buyer /authorize failed: 500 internal error');
+        assert.equal(err.code, undefined);
+        assert.equal(err.status, 500);
         return true;
     });
     assert.equal(signed, false);
