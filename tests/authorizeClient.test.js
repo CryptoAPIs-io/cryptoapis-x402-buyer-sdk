@@ -6,6 +6,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthorizeClient } from '../src/authorizeClient.js';
+import {
+    INSUFFICIENT_CRYPTO_BALANCE_REFUSAL, TESTNET_DAILY_LIMIT_REFUSAL, CRYPTO_BALANCE_UNAVAILABLE_REFUSAL
+} from './helpers/refusals.js';
 
 const reqs = {
     scheme: 'exact',
@@ -44,16 +47,7 @@ function clientAnswering(response) {
 test('insufficient_crypto_balance refusal: code, reason, service message, detail amounts', async () => {
     const client = clientAnswering(resp({
         status: 200,
-        /* eslint-disable camelcase -- wire field names, as the buyer service sends them */
-        body: {
-            authorized: false,
-            reason: 'insufficient_crypto_balance',
-            available_usd: '0.01',
-            held_usd: '0.00',
-            fee_usd: '0.05',
-            message: 'Your Crypto Balance cannot cover the x402 buyer fee of 0.05 USD. Top up your Crypto Balance to continue.'
-        }
-        /* eslint-enable camelcase */
+        body: INSUFFICIENT_CRYPTO_BALANCE_REFUSAL
     }));
 
     await assert.rejects(client.authorize({
@@ -77,12 +71,7 @@ test('insufficient_crypto_balance refusal: code, reason, service message, detail
 test('testnet_daily_limit_reached refusal: detail.limit', async () => {
     const client = clientAnswering(resp({
         status: 200,
-        body: {
-            authorized: false,
-            reason: 'testnet_daily_limit_reached',
-            limit: '20',
-            message: 'You have reached the free testnet payment limit of 20 per day. Retry after UTC midnight, or use mainnet.'
-        }
+        body: TESTNET_DAILY_LIMIT_REFUSAL
     }));
 
     await assert.rejects(client.authorize({
@@ -98,11 +87,7 @@ test('testnet_daily_limit_reached refusal: detail.limit', async () => {
 test('crypto_balance_unavailable refusal: no detail', async () => {
     const client = clientAnswering(resp({
         status: 200,
-        body: {
-            authorized: false,
-            reason: 'crypto_balance_unavailable',
-            message: 'Your Crypto Balance could not be read. Retry later.'
-        }
+        body: CRYPTO_BALANCE_UNAVAILABLE_REFUSAL
     }));
 
     await assert.rejects(client.authorize({
@@ -115,7 +100,7 @@ test('crypto_balance_unavailable refusal: no detail', async () => {
     });
 });
 
-test('a refusal without a message keeps today\'s message', async () => {
+test('a refusal without a message falls back to \'buyer /authorize refused: <reason>\'', async () => {
     const client = clientAnswering(resp({
         status: 200,
         body: {
@@ -152,6 +137,26 @@ test('a 403 JSON body throws with status, reason and detail', async () => {
         assert.equal(err.status, 403);
         assert.equal(err.reason, 'forbidden');
         assert.equal(err.detail, 'the API key is not enabled for the x402 product');
+        return true;
+    });
+});
+
+test('a 401 JSON body with a `reason` field (no `error`) throws with status, reason and detail', async () => {
+    const client = clientAnswering(resp({
+        status: 401,
+        body: {
+            reason: 'invalid_api_key',
+            message: 'the API key is not recognized'
+        }
+    }));
+
+    await assert.rejects(client.authorize({
+        paymentRequirements: reqs,
+        walletId: 'w1'
+    }), (err) => {
+        assert.equal(err.status, 401);
+        assert.equal(err.reason, 'invalid_api_key');
+        assert.equal(err.detail, 'the API key is not recognized');
         return true;
     });
 });

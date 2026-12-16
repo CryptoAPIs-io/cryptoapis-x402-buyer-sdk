@@ -11,13 +11,26 @@
 const DEFAULT_BASE_URL = 'https://ai.cryptoapis.io/x402/buyer';
 
 /**
+ * An error thrown by `authorize`: a non-2xx transport/auth failure (`status`, and, for a JSON
+ * body, `reason` and `detail`) or a policy refusal (`code: 'authorize_refused'`, `reason`, and
+ * `detail` with whichever of `available_usd`/`held_usd`/`fee_usd`/`limit` the service sent).
+ *
+ * @typedef {Error & {
+ *   code?: 'authorize_refused',
+ *   status?: number,
+ *   reason?: string,
+ *   detail?: ({available_usd?: string, held_usd?: string, fee_usd?: string, limit?: (string|number)}|string)
+ * }} AuthorizeError
+ */
+
+/**
  * Create a buyer-service client bound to an API key.
  *
  * @param {Object} params inputs
  * @param {string} params.apiKey the buyer's CryptoAPIs API key (x402 product enabled)
  * @param {string} [params.baseUrl] override the buyer base URL (QA/local)
  * @param {Function} [params.fetchImpl] fetch implementation (injectable for tests)
- * @return {{authorize: Function}} the client
+ * @return {{authorize: ((params: {paymentRequirements: Object, walletId: string, resource?: (string|Object)}) => Promise<{scheme: string, signing: Object}>)}} the client
  */
 function createAuthorizeClient({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl } = {}) {
     if (!apiKey) {
@@ -38,11 +51,11 @@ function createAuthorizeClient({ apiKey, baseUrl = DEFAULT_BASE_URL, fetchImpl }
          *   PaymentRequirements, so without it the service cannot check the wallet's
          *   `allowedDomains` and refuses `domain_not_allowed`.
          * @return {Promise<{scheme: string, signing: Object}>} the wire scheme + signing artifact
-         * @throws {Error} on a non-2xx (transport/auth) response — carrying `status`, and, when the
-         *   body is JSON, `reason` (its `error`/`reason`) and `detail` (its `message`) — or when the
-         *   service refuses the payment (`{authorized:false}` — Crypto Balance, testnet daily limit,
-         *   budget, allowlist, wallet); the refusal carries `code: 'authorize_refused'`, the
-         *   service's `reason`, its `message` (falling back to a generic one), and `detail` with
+         * @throws {AuthorizeError} on a non-2xx (transport/auth) response — carrying `status`, and,
+         *   when the body is JSON, `reason` (its `error`/`reason`) and `detail` (its `message`) — or
+         *   when the service refuses the payment (`{authorized:false}` — Crypto Balance, testnet
+         *   daily limit, budget, allowlist, wallet); the refusal carries `code: 'authorize_refused'`,
+         *   the service's `reason`, its `message` (falling back to a generic one), and `detail` with
          *   whichever of `available_usd`/`held_usd`/`fee_usd`/`limit` the service sent
          */
         async authorize({ paymentRequirements, walletId, resource }) {

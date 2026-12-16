@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
     createX402TaskSender, parseTaskChallenge, paymentMessage, toA2aPayload, readReceipts, META, STATUS,
 } from '../src/a2a.js';
+import { INSUFFICIENT_CRYPTO_BALANCE_REFUSAL } from './helpers/refusals.js';
 
 const NETWORK = 'eip155:8453';
 const REQS = {
@@ -174,16 +175,7 @@ test('a Crypto Balance refusal throws with the service message, never signs', as
         fetchImpl: async () => ({
             ok: true,
             status: 200,
-            /* eslint-disable camelcase -- wire field names, as the buyer service sends them */
-            json: async () => ({
-                authorized: false,
-                reason: 'insufficient_crypto_balance',
-                available_usd: '0.01',
-                held_usd: '0.00',
-                fee_usd: '0.05',
-                message: 'Your Crypto Balance cannot cover the x402 buyer fee of 0.05 USD. Top up your Crypto Balance to continue.'
-            }),
-            /* eslint-enable camelcase */
+            json: async () => INSUFFICIENT_CRYPTO_BALANCE_REFUSAL,
         }),
     });
 

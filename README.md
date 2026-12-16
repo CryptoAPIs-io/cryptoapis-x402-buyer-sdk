@@ -93,10 +93,9 @@ limit. There is no plan or feature flag to enable — any API key with the x402 
 
 If the buyer service **refuses** the payment, `fetch402` throws an error with `code: 'authorize_refused'`,
 the service's `reason`, its `message` (the human-readable explanation, with any amounts), and a `detail`
-object carrying the reason's own fields — nothing is signed. Policy reasons keep their existing meaning
-(over a budget limit, a network or domain outside the wallet's allowlist, an unknown wallet — the wallet's
-`allowedDomains` is checked against the host of the URL you fetched). Three reasons are about the Crypto
-Balance itself:
+object carrying the reason's own fields — nothing is signed. Policy reasons cover a budget limit, a
+network or domain outside the wallet's allowlist (the wallet's `allowedDomains` is checked against the
+host of the URL you fetched), and an unknown wallet. Three reasons are about the Crypto Balance itself:
 
 | `reason` | `detail` fields | What it means / what to do |
 |---|---|---|

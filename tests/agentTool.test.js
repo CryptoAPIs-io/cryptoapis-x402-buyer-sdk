@@ -12,6 +12,9 @@ import {
 import { x402PayFunction } from '../src/function-calling.js';
 import { x402PayTool as aiSdkTool } from '../src/ai-sdk.js';
 import { x402PayTool as langchainTool } from '../src/langchain.js';
+import {
+    INSUFFICIENT_CRYPTO_BALANCE_REFUSAL, TESTNET_DAILY_LIMIT_REFUSAL, CRYPTO_BALANCE_UNAVAILABLE_REFUSAL
+} from './helpers/refusals.js';
 
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const reqs = {
@@ -140,43 +143,42 @@ test('ai-sdk: builds an AI SDK tool via injected {tool, jsonSchema}', async () =
     assert.equal(r.paid, true);
 });
 
-test('createPayTool.execute: a Crypto Balance refusal rejects with the service message, never signs', async () => {
-    let signed = false;
-    const fetchImpl = async (url) => (String(url).endsWith('/authorize')
-        ? resp({
-            status: 200,
-            /* eslint-disable camelcase -- wire field names, as the buyer service sends them */
-            body: {
-                authorized: false,
-                reason: 'insufficient_crypto_balance',
-                available_usd: '0.01',
-                held_usd: '0.00',
-                fee_usd: '0.05',
-                message: 'Your Crypto Balance cannot cover the x402 buyer fee of 0.05 USD. Top up your Crypto Balance to continue.'
-            }
-            /* eslint-enable camelcase */
-        })
-        : resp({
-            status: 402,
-            body: {
-                x402Version: 2,
-                accepts: [reqs]
-            }
-        }));
-    const t = createPayTool({
-        apiKey: 'K',
-        walletId: 'w1',
-        signer: { signTypedData: async () => { signed = true; return '0xsig'; } },
-        fetchImpl
-    });
+const REFUSALS = [
+    [INSUFFICIENT_CRYPTO_BALANCE_REFUSAL, /Top up your Crypto Balance/],
+    [TESTNET_DAILY_LIMIT_REFUSAL, /testnet payment limit/],
+    [CRYPTO_BALANCE_UNAVAILABLE_REFUSAL, /could not be read/],
+];
 
-    await assert.rejects(t.execute({ url: 'https://api/premium' }), (err) => {
-        assert.match(err.message, /Top up your Crypto Balance/);
-        assert.equal(err.reason, 'insufficient_crypto_balance');
-        return true;
+for (const [refusal, messagePattern] of REFUSALS) {
+    test(`createPayTool.execute: a ${refusal.reason} refusal rejects with the service message, never signs`, async () => {
+        let signed = false;
+        const fetchImpl = async (url) => (String(url).endsWith('/authorize')
+            ? resp({
+                status: 200,
+                body: refusal
+            })
+            : resp({
+                status: 402,
+                body: {
+                    x402Version: 2,
+                    accepts: [reqs]
+                }
+            }));
+        const t = createPayTool({
+            apiKey: 'K',
+            walletId: 'w1',
+            signer: { signTypedData: async () => { signed = true; return '0xsig'; } },
+            fetchImpl
+        });
+
+        await assert.rejects(t.execute({ url: 'https://api/premium' }), (err) => {
+            assert.match(err.message, messagePattern);
+            assert.equal(err.reason, refusal.reason);
+            return true;
+        });
+        assert.equal(signed, false);
     });
-    assert.equal(signed, false);
-});
+}
 
 test('langchain: builds a DynamicStructuredTool via injected deps', async () => {
     // Minimal fakes for DynamicStructuredTool + zod.
