@@ -123,6 +123,35 @@ test('pays a challenged tool and retries ONCE with the payment in _meta', async 
     assert.equal(readSettlement(res).transaction, '0xtx');
 });
 
+test('a Crypto Balance refusal throws with the service message, never signs', async () => {
+    let signed = false;
+    const callTool = async () => structuredChallenge();
+    const c = caller({
+        signToPayload: async () => { signed = true; return {}; },
+        fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            /* eslint-disable camelcase -- wire field names, as the buyer service sends them */
+            json: async () => ({
+                authorized: false,
+                reason: 'insufficient_crypto_balance',
+                available_usd: '0.01',
+                held_usd: '0.00',
+                fee_usd: '0.05',
+                message: 'Your Crypto Balance cannot cover the x402 buyer fee of 0.05 USD. Top up your Crypto Balance to continue.'
+            }),
+            /* eslint-enable camelcase */
+        }),
+    });
+
+    await assert.rejects(c(callTool, { name: 'analysis' }), (err) => {
+        assert.match(err.message, /Top up your Crypto Balance/);
+        assert.equal(err.reason, 'insufficient_crypto_balance');
+        return true;
+    });
+    assert.equal(signed, false);
+});
+
 test('NEVER loops — a second challenge is returned, not re-paid', async () => {
     // Re-paying a still-challenged call risks paying twice for one call.
     let n = 0;

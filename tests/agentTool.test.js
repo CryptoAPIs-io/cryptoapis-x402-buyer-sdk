@@ -140,6 +140,44 @@ test('ai-sdk: builds an AI SDK tool via injected {tool, jsonSchema}', async () =
     assert.equal(r.paid, true);
 });
 
+test('createPayTool.execute: a Crypto Balance refusal rejects with the service message, never signs', async () => {
+    let signed = false;
+    const fetchImpl = async (url) => (String(url).endsWith('/authorize')
+        ? resp({
+            status: 200,
+            /* eslint-disable camelcase -- wire field names, as the buyer service sends them */
+            body: {
+                authorized: false,
+                reason: 'insufficient_crypto_balance',
+                available_usd: '0.01',
+                held_usd: '0.00',
+                fee_usd: '0.05',
+                message: 'Your Crypto Balance cannot cover the x402 buyer fee of 0.05 USD. Top up your Crypto Balance to continue.'
+            }
+            /* eslint-enable camelcase */
+        })
+        : resp({
+            status: 402,
+            body: {
+                x402Version: 2,
+                accepts: [reqs]
+            }
+        }));
+    const t = createPayTool({
+        apiKey: 'K',
+        walletId: 'w1',
+        signer: { signTypedData: async () => { signed = true; return '0xsig'; } },
+        fetchImpl
+    });
+
+    await assert.rejects(t.execute({ url: 'https://api/premium' }), (err) => {
+        assert.match(err.message, /Top up your Crypto Balance/);
+        assert.equal(err.reason, 'insufficient_crypto_balance');
+        return true;
+    });
+    assert.equal(signed, false);
+});
+
 test('langchain: builds a DynamicStructuredTool via injected deps', async () => {
     // Minimal fakes for DynamicStructuredTool + zod.
     class FakeDST {

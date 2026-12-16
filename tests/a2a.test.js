@@ -166,6 +166,35 @@ test('a challenge with no acceptable network is returned, not paid', async () =>
     assert.ok(parseTaskChallenge(out), 'the caller gets the challenge back so it can see the price');
 });
 
+test('a Crypto Balance refusal throws with the service message, never signs', async () => {
+    let signed = false;
+    const payTask = createX402TaskSender({
+        ...deps(),
+        signToPayload: async () => { signed = true; return {}; },
+        fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            /* eslint-disable camelcase -- wire field names, as the buyer service sends them */
+            json: async () => ({
+                authorized: false,
+                reason: 'insufficient_crypto_balance',
+                available_usd: '0.01',
+                held_usd: '0.00',
+                fee_usd: '0.05',
+                message: 'Your Crypto Balance cannot cover the x402 buyer fee of 0.05 USD. Top up your Crypto Balance to continue.'
+            }),
+            /* eslint-enable camelcase */
+        }),
+    });
+
+    await assert.rejects(payTask(async () => challengeTask(), { message: {} }), (err) => {
+        assert.match(err.message, /Top up your Crypto Balance/);
+        assert.equal(err.reason, 'insufficient_crypto_balance');
+        return true;
+    });
+    assert.equal(signed, false);
+});
+
 test('a challenge task with no id throws rather than orphaning a payment', async () => {
     const noId = challengeTask();
     delete noId.id;

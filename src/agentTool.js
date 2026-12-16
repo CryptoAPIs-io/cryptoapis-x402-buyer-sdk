@@ -80,6 +80,9 @@ function createPayTool(config) {
      *
      * @param {{url: string, method?: string, body?: string}} args the call args
      * @return {Promise<{status: number, paid: boolean, body: string, settlement?: Object}>} the result
+     * @throws {Error} when the buyer service refuses the payment (e.g. an insufficient Crypto
+     *   Balance or a testnet daily limit) — left uncaught so the agent sees the service's own
+     *   `message` (with its amounts), not just the `reason` code; nothing is signed first
      */
     async function execute({ url, method, body }) {
         const init = {

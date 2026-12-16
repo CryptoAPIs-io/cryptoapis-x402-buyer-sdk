@@ -124,7 +124,7 @@ function readReceipts(task) {
  * Create a `sendMessage` wrapper that transparently pays x402-gated A2A skills.
  *
  * @param {Object} params inputs
- * @param {string} params.apiKey the buyer's CryptoAPIs API key (X402_BUYER feature)
+ * @param {string} params.apiKey the buyer's CryptoAPIs API key (x402 product enabled)
  * @param {string} params.walletId the agent wallet RECORD id to pay from
  * @param {Function} params.signToPayload `({scheme, signing, requirements}) => PaymentPayload`
  *   — the same local signer dispatch the HTTP and MCP paths use

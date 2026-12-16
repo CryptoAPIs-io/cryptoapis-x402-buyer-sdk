@@ -76,7 +76,7 @@ import { Wallet } from 'ethers';
 const wallet = new Wallet(process.env.PRIVATE_KEY);   // your key — stays in your process
 
 const fetch402 = createX402Fetch({
-  apiKey:   process.env.CRYPTOAPIS_API_KEY,           // CryptoAPIs key with the X402_BUYER feature
+  apiKey:   process.env.CRYPTOAPIS_API_KEY,           // CryptoAPIs key with the x402 product enabled
   walletId: 'your-agent-wallet-id',                   // the id from POST /wallets (a registry _id, NOT the chain address)
   signer:   { signTypedData: (td) => wallet.signTypedData(td.domain, td.types, td.message) },
 });
@@ -88,10 +88,31 @@ const data = await res.json();
 
 That's it. No manual 402 handling, no header juggling.
 
-If the buyer service **refuses** the payment (over a budget limit, a network or domain outside the wallet's
-allowlist, unknown wallet), `fetch402` throws an error with `code: 'authorize_refused'` and the service's
-`reason` (e.g. `per_tx_limit_exceeded`, `domain_not_allowed`) — nothing is signed. The wallet's
-`allowedDomains` is checked against the host of the URL you fetched.
+Each payment is paid with a small flat fee from your own Crypto Balance; testnets are free up to a daily
+limit. There is no plan or feature flag to enable — any API key with the x402 product enabled works.
+
+If the buyer service **refuses** the payment, `fetch402` throws an error with `code: 'authorize_refused'`,
+the service's `reason`, its `message` (the human-readable explanation, with any amounts), and a `detail`
+object carrying the reason's own fields — nothing is signed. Policy reasons keep their existing meaning
+(over a budget limit, a network or domain outside the wallet's allowlist, an unknown wallet — the wallet's
+`allowedDomains` is checked against the host of the URL you fetched). Three reasons are about the Crypto
+Balance itself:
+
+| `reason` | `detail` fields | What it means / what to do |
+|---|---|---|
+| `insufficient_crypto_balance` | `available_usd`, `held_usd`, `fee_usd` | the Crypto Balance can't cover this payment's fee — top up the Crypto Balance |
+| `crypto_balance_unavailable` | — | the Crypto Balance could not be read — retry later |
+| `testnet_daily_limit_reached` | `limit` | the free testnet payments per day (from UTC midnight) are used up — wait for the next UTC day, or use mainnet |
+
+```js
+try {
+  await fetch402('https://api.example.com/premium');
+} catch (err) {
+  if (err.code === 'authorize_refused') {
+    console.error(err.reason, err.message, err.detail);
+  }
+}
+```
 
 ---
 
@@ -330,7 +351,7 @@ silently-ignored idempotency key is worse than an obviously absent one.
 
 | Option | Required | Description |
 |---|---|---|
-| `apiKey` | ✓ | CryptoAPIs API key with the `X402_BUYER` feature |
+| `apiKey` | ✓ | CryptoAPIs API key with the x402 product enabled |
 | `walletId` | ✓ | the buyer-service **wallet record id** returned by `POST /wallets` (the registry `_id`) — **NOT the on-chain address**. Passing an address gets `wallet_not_found`. |
 | `signer` | ✓ | your local signer (see the table above) — the SDK holds no keys |
 | `allowedNetworks` | | restrict which CAIP-2 networks you'll pay on, e.g. `['eip155:8453']` |
