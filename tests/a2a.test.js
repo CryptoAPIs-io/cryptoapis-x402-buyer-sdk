@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
     createX402TaskSender, parseTaskChallenge, paymentMessage, toA2aPayload, readReceipts, META, STATUS,
 } from '../src/a2a.js';
+import { INSUFFICIENT_CRYPTO_BALANCE_REFUSAL } from './helpers/refusals.js';
 
 const NETWORK = 'eip155:8453';
 const REQS = {
@@ -164,6 +165,26 @@ test('a challenge with no acceptable network is returned, not paid', async () =>
     const out = await payTask(async () => { calls++; return challengeTask(); }, { message: {} });
     assert.equal(calls, 1, 'never retried');
     assert.ok(parseTaskChallenge(out), 'the caller gets the challenge back so it can see the price');
+});
+
+test('a Crypto Balance refusal throws with the service message, never signs', async () => {
+    let signed = false;
+    const payTask = createX402TaskSender({
+        ...deps(),
+        signToPayload: async () => { signed = true; return {}; },
+        fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            json: async () => INSUFFICIENT_CRYPTO_BALANCE_REFUSAL,
+        }),
+    });
+
+    await assert.rejects(payTask(async () => challengeTask(), { message: {} }), (err) => {
+        assert.match(err.message, /Top up your Crypto Balance/);
+        assert.equal(err.reason, 'insufficient_crypto_balance');
+        return true;
+    });
+    assert.equal(signed, false);
 });
 
 test('a challenge task with no id throws rather than orphaning a payment', async () => {

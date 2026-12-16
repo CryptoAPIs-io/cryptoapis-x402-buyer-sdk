@@ -43,7 +43,7 @@ function assertCreateWalletInput(input) {
  * Create a buyer-wallet registry client bound to an API key.
  *
  * @param {Object} params inputs
- * @param {string} params.apiKey the buyer's CryptoAPIs API key (X402_BUYER feature)
+ * @param {string} params.apiKey the buyer's CryptoAPIs API key (x402 product enabled)
  * @param {string} [params.baseUrl] override the buyer base URL (QA/local)
  * @param {Function} [params.fetchImpl] fetch implementation (injectable for tests / custom CA)
  * @return {{createWallet: Function, listWallets: Function}} the client
