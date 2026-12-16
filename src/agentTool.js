@@ -81,15 +81,29 @@ function createPayTool(config) {
      * @param {{url: string, method?: string, body?: string}} args the call args
      * @return {Promise<{status: number, paid: boolean, body: string, settlement?: Object}>} the result
      * @throws {Error} when the buyer service refuses the payment (e.g. an insufficient Crypto
-     *   Balance or a testnet daily limit) — left uncaught so the agent sees the service's own
-     *   `message` (with its amounts), not just the `reason` code; nothing is signed first
+     *   Balance or a testnet daily limit) — the agent sees the service's own `message` (with its
+     *   amounts) together with the `reason` code, never the reason alone; nothing is signed first
      */
     async function execute({ url, method, body }) {
         const init = {
             method: method ?? 'GET',
             ...(body != null ? { body } : {})
         };
-        const res = await fetch402(url, init);
+        let res;
+        try {
+            res = await fetch402(url, init);
+        } catch (err) {
+            if (err?.code !== 'authorize_refused' || err.message.includes(String(err.reason))) {
+                throw err;
+            }
+            const withReason = new Error(`${err.message} (reason: ${err.reason})`, { cause: err });
+            for (const field of ['code', 'reason', 'detail', 'status']) {
+                if (err[field] !== undefined) {
+                    withReason[field] = err[field];
+                }
+            }
+            throw withReason;
+        }
         const settlement = readSettlement(res);
         return {
             status: res.status,
