@@ -10,6 +10,7 @@ import {
     createX402ToolCaller, parseToolChallenge, withPaymentMeta, readSettlement,
     PAYMENT_META_KEY, PAYMENT_RESPONSE_META_KEY
 } from '../src/mcp.js';
+import { INSUFFICIENT_CRYPTO_BALANCE_REFUSAL } from './helpers/refusals.js';
 
 const REQ = {
     scheme: 'exact',
@@ -121,6 +122,26 @@ test('pays a challenged tool and retries ONCE with the payment in _meta', async 
     assert.deepEqual(calls[1].arguments, { t: 'AAPL' });
     assert.equal(res.content[0].text, 'result');
     assert.equal(readSettlement(res).transaction, '0xtx');
+});
+
+test('a Crypto Balance refusal throws with the service message, never signs', async () => {
+    let signed = false;
+    const callTool = async () => structuredChallenge();
+    const c = caller({
+        signToPayload: async () => { signed = true; return {}; },
+        fetchImpl: async () => ({
+            ok: true,
+            status: 200,
+            json: async () => INSUFFICIENT_CRYPTO_BALANCE_REFUSAL,
+        }),
+    });
+
+    await assert.rejects(c(callTool, { name: 'analysis' }), (err) => {
+        assert.match(err.message, /Top up your Crypto Balance/);
+        assert.equal(err.reason, 'insufficient_crypto_balance');
+        return true;
+    });
+    assert.equal(signed, false);
 });
 
 test('NEVER loops — a second challenge is returned, not re-paid', async () => {

@@ -50,7 +50,7 @@ const SUPPORTED_SCHEMES = new Set(['eip712', 'svm-transaction']);
  * Create a fetch wrapper bound to a buyer wallet + signer.
  *
  * @param {Object} params inputs
- * @param {string} params.apiKey the buyer's CryptoAPIs API key (X402_BUYER feature)
+ * @param {string} params.apiKey the buyer's CryptoAPIs API key (x402 product enabled)
  * @param {string} params.walletId the agent wallet id to pay from
  * @param {Object} params.signer the local signer — `{ signTypedData({domain,types,primaryType,message}): Promise<string> }` for EVM
  * @param {Array<string>} [params.allowedNetworks] restrict which CAIP-2 networks the wallet will pay on
